@@ -17,6 +17,17 @@
       <h1>{{ libro.titulo }}</h1>
       <p class="lead mb-1">{{ libro.autor }}</p>
       <p class="fs-5">${{ libro.precio }}</p>
+      {% if ya_compro %}  {# reto 4.7 #}
+        <p><span class="badge text-bg-success fs-6">Ya lo compraste</span>
+           <a href="{% url 'mis_ordenes' %}" class="ms-2">Ver mis compras</a></p>
+      {% elif user.is_authenticated %}  <!-- nuevo -->
+        <form method="post" action="{% url 'comprar_libro' libro.pk %}" class="mb-3">  <!-- nuevo -->
+          {% csrf_token %}  <!-- nuevo -->
+          <button type="submit" class="btn btn-success">Comprar</button>  <!-- nuevo -->
+        </form>  <!-- nuevo -->
+      {% else %}  <!-- nuevo -->
+        <p><a href="{% url 'account_login' %}?next={{ request.path }}">Inicia sesión</a> para comprar.</p>  <!-- nuevo -->
+      {% endif %}  <!-- nuevo -->
       {% if libro.muestra %}  {# reto 4.5 #}
         <p><a href="{{ libro.muestra.url }}" class="btn btn-sm btn-outline-secondary">Leer el primer capítulo (PDF)</a></p>
       {% endif %}

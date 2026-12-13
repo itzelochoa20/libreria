@@ -31,7 +31,7 @@ SECRET_KEY = env.str("SECRET_KEY")  # nuevo
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)  # nuevo
 
-ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])  # nuevo
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1", "web"])  # cambia
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])  # nuevo
 
 
@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    "django.contrib.postgres",  # nuevo
     # Paquetes de terceros
     "crispy_forms",  # nuevo
     "crispy_bootstrap5",  # nuevo
@@ -56,7 +57,8 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.google",  # nuevo
     # Apps locales
     "cuentas",
-    "libros",  # nuevo
+    "libros",
+    "ordenes",  # nuevo
     "paginas",
 ]
 
@@ -200,3 +202,6 @@ CRISPY_TEMPLATE_PACK = "bootstrap5"  # nuevo
 
 # Mensajes con las clases de alerta de Bootstrap
 MESSAGE_TAGS = {messages.ERROR: "danger"}  # nuevo
+
+STRIPE_SECRET_KEY = env.str("STRIPE_SECRET_KEY", default="")  # nuevo
+STRIPE_WEBHOOK_SECRET = env.str("STRIPE_WEBHOOK_SECRET", default="")  # nuevo

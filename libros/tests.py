@@ -9,12 +9,15 @@ from django.contrib.auth.models import Group, Permission  # nuevo
 from django.core.management import call_command  # reto 4.6
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
+from unittest.mock import patch  # reto 4.8
+
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils.http import urlencode
 from PIL import Image
 
 from .models import Libro, Resena
+from .views import VistaBusqueda  # reto 4.8
 
 
 class PruebasLibros(TestCase):
@@ -405,7 +408,7 @@ class PruebasComandoCrearGrupos(TestCase):  # reto 4.6 (4)
     def test_crea_grupos_y_se_puede_repetir(self):
         call_command("crear_grupos", stdout=io.StringIO())
         call_command("crear_grupos", stdout=io.StringIO())
-        self.assertEqual(Group.objects.count(), 2)
+        self.assertEqual(Group.objects.count(), 3)
         catalogo = Group.objects.get(name="Catálogo")
         self.assertEqual(
             set(catalogo.permissions.values_list("codename", flat=True)),
@@ -416,3 +419,101 @@ class PruebasComandoCrearGrupos(TestCase):  # reto 4.6 (4)
             list(moderacion.permissions.values_list("codename", flat=True)),
             ["moderar_resenas"],
         )
+        ventas = Group.objects.get(name="Ventas")  # reto 4.7
+        self.assertEqual(
+            set(ventas.permissions.values_list("codename", flat=True)),
+            {"view_orden", "cancelar_orden"},
+        )
+
+
+class PruebasBusqueda(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Libro.objects.create(titulo="Pedro Páramo", autor="Juan Rulfo", precio="189.00")
+        Libro.objects.create(titulo="Aura", autor="Carlos Fuentes", precio="159.00")
+        cls.url = reverse("busqueda")
+
+    def buscar(self, consulta, **extra):
+        return self.client.get(self.url, {"q": consulta, **extra})
+
+    def test_por_titulo_sin_acentos_ni_mayusculas(self):
+        respuesta = self.buscar("PARAMO")
+        self.assertContains(respuesta, "Pedro Páramo")
+        self.assertNotContains(respuesta, "Aura")
+
+    def test_por_autor(self):
+        respuesta = self.buscar("fuentes")
+        self.assertContains(respuesta, "Aura")
+        self.assertNotContains(respuesta, "Pedro Páramo")
+
+    def test_sin_resultados(self):
+        respuesta = self.buscar("Cervantes")
+        self.assertContains(respuesta, "No encontramos libros con «Cervantes»")
+
+    def test_consulta_vacia(self):
+        respuesta = self.buscar("   ")
+        self.assertContains(respuesta, "Escribe parte del título o del autor")
+        self.assertEqual(len(respuesta.context["libros"]), 0)
+
+    def test_la_consulta_se_escapa(self):
+        respuesta = self.buscar("<b>hola</b>")
+        self.assertContains(respuesta, "&lt;b&gt;hola&lt;/b&gt;")
+        self.assertNotContains(respuesta, "<b>hola</b>")
+
+    # reto 4.8 (1): paginación que conserva la consulta
+    @patch.object(VistaBusqueda, "paginate_by", 1)
+    def test_paginacion_conserva_la_consulta(self):
+        respuesta = self.buscar("o")  # los dos libros
+        self.assertEqual(len(respuesta.context["libros"]), 1)
+        self.assertContains(respuesta, "?q=o&amp;page=2")
+        respuesta = self.buscar("o", page=2)
+        self.assertContains(respuesta, "?q=o&amp;page=1")
+        self.assertContains(respuesta, "2 de 2")
+
+    # reto 4.8 (2): precio máximo opcional
+    def test_precio_maximo(self):
+        respuesta = self.buscar("o", max="170")
+        self.assertContains(respuesta, "Aura")
+        self.assertNotContains(respuesta, "Pedro Páramo")
+
+    def test_precio_maximo_sin_texto(self):
+        respuesta = self.buscar("", max="170")
+        self.assertContains(respuesta, "Aura")
+        self.assertNotContains(respuesta, "Pedro Páramo")
+
+    def test_precio_maximo_invalido_se_ignora(self):
+        for valor in ["abc", "", "-5", "NaN", "Infinity"]:
+            respuesta = self.buscar("o", max=valor)
+            self.assertContains(respuesta, "Aura")
+            self.assertContains(respuesta, "Pedro Páramo")
+
+    # reto 4.8 (3): también en las reseñas, sin repetir libros
+    def test_busca_en_resenas_sin_repetir(self):
+        libro = Libro.objects.get(titulo="Aura")
+        Usuario = get_user_model()
+        for nombre in ["uno", "dos"]:
+            lector = Usuario.objects.create_user(
+                username=nombre, email=f"{nombre}@ejemplo.mx", password="Clave-segura-2026"
+            )
+            Resena.objects.create(
+                libro=libro, autor=lector, calificacion=5, comentario="Una novela mágica."
+            )
+        respuesta = self.buscar("MAGICA")
+        self.assertEqual(list(respuesta.context["libros"]), [libro])
+        self.assertNotContains(respuesta, "Pedro Páramo")
+
+    # reto 4.8 (4): texto completo
+    def test_texto_completo_en_cualquier_orden(self):
+        Libro.objects.create(
+            titulo="El laberinto de la soledad", autor="Octavio Paz", precio="249.00"
+        )
+        respuesta = self.buscar("soledad laberinto")
+        self.assertContains(respuesta, "No encontramos libros")
+        respuesta = self.buscar("soledad laberinto", modo="palabras")
+        self.assertContains(respuesta, "El laberinto de la soledad")
+        self.assertNotContains(respuesta, "Pedro Páramo")
+
+    def test_texto_completo_sin_acentos(self):
+        respuesta = self.buscar("paramo rulfo", modo="palabras")
+        self.assertContains(respuesta, "Pedro Páramo")
+        self.assertNotContains(respuesta, "Aura")

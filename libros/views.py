@@ -1,11 +1,19 @@
 # libros/views.py
+import unicodedata  # reto 4.8
+from decimal import Decimal, InvalidOperation  # reto 4.8
+
 from django.contrib.auth.mixins import (
     LoginRequiredMixin,
     PermissionRequiredMixin,  # nuevo
     UserPassesTestMixin,
 )
 from django.contrib.messages.views import SuccessMessageMixin  # nuevo
-from django.db.models import Avg
+from django.contrib.postgres.search import (  # reto 4.8
+    SearchQuery,
+    SearchRank,
+    SearchVector,
+)
+from django.db.models import Avg, F, Func, Q  # cambia
 from django.shortcuts import get_object_or_404
 from django.urls import reverse_lazy
 from django.views.generic import (  # cambia
@@ -15,6 +23,8 @@ from django.views.generic import (  # cambia
     ListView,
     UpdateView,
 )
+
+from ordenes.models import Orden  # reto 4.7
 
 from .forms import FormularioResena
 from .models import Libro, Resena
@@ -44,6 +54,12 @@ class VistaDetalleLibro(DetailView):
             and self.object.resenas.filter(autor=self.request.user).exists()
         )
         context["form"] = FormularioResena()
+        context["ya_compro"] = (  # reto 4.7
+            self.request.user.is_authenticated
+            and self.object.ordenes.filter(
+                comprador=self.request.user, estado=Orden.Estado.PAGADA
+            ).exists()
+        )
         return context
 
 
@@ -120,3 +136,65 @@ class VistaEliminarResena(  # nuevo
 
     def get_success_url(self):
         return self.object.libro.get_absolute_url()
+
+
+def leer_precio(texto):  # reto 4.8
+    """Convierte ?max= en Decimal; si no es un número válido, devuelve None."""
+    try:
+        precio = Decimal(texto)
+    except InvalidOperation:
+        return None
+    if not precio.is_finite() or precio < 0:
+        return None
+    return precio
+
+
+def sin_acentos(texto):  # reto 4.8
+    descompuesto = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in descompuesto if not unicodedata.combining(c))
+
+
+def busqueda_texto_completo(consulta):  # reto 4.8
+    vector = SearchVector(
+        Func(F("titulo"), function="unaccent"), weight="A", config="spanish"
+    ) + SearchVector(Func(F("autor"), function="unaccent"), weight="B", config="spanish")
+    busqueda = SearchQuery(sin_acentos(consulta), config="spanish")
+    return (
+        Libro.objects.annotate(documento=vector)
+        .filter(documento=busqueda)
+        .annotate(rango=SearchRank(F("documento"), busqueda))
+        .order_by("-rango", "titulo")
+    )
+
+
+class VistaBusqueda(ListView):  # nuevo
+    context_object_name = "libros"
+    template_name = "libros/busqueda.html"
+    paginate_by = 10  # reto 4.8
+
+    def get_queryset(self):
+        self.consulta = self.request.GET.get("q", "").strip()
+        self.precio_maximo = leer_precio(self.request.GET.get("max", ""))  # reto
+        self.por_palabras = self.request.GET.get("modo") == "palabras"  # reto
+        if not self.consulta and self.precio_maximo is None:
+            return Libro.objects.none()
+        if not self.consulta:
+            libros = Libro.objects.all()
+        elif self.por_palabras:
+            libros = busqueda_texto_completo(self.consulta)
+        else:
+            libros = Libro.objects.filter(
+                Q(titulo__unaccent__icontains=self.consulta)  # cambia
+                | Q(autor__unaccent__icontains=self.consulta)  # cambia
+                | Q(resenas__comentario__unaccent__icontains=self.consulta)  # reto
+            ).distinct()  # reto: un libro con varias reseñas saldría repetido
+        if self.precio_maximo is not None:
+            libros = libros.filter(precio__lte=self.precio_maximo)
+        return libros
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["consulta"] = self.consulta
+        context["precio_maximo"] = self.precio_maximo
+        context["por_palabras"] = self.por_palabras
+        return context

@@ -10,6 +10,14 @@ services:
     env_file: .env  # nuevo
     depends_on:
       - db
+  stripe:  # nuevo
+    image: stripe/stripe-cli:v1.53.1
+    # reto 4.7: también los pagos que llegan después (OXXO)
+    command: listen --events checkout.session.completed,checkout.session.async_payment_succeeded --forward-to web:8000/ordenes/webhook/
+    environment:
+      - STRIPE_API_KEY=${STRIPE_SECRET_KEY}
+    depends_on:
+      - web
   db:
     image: postgres:18
     volumes:
