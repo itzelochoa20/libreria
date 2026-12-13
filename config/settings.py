@@ -12,6 +12,12 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 
+from django.contrib.messages import constants as messages
+from environs import Env  # nuevo
+
+env = Env()  # nuevo
+env.read_env()  # nuevo
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -20,12 +26,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-mg*6n-0b*wi_%o-9a@r8t1*zqks_u$3#w$c982m-7n)p4$or=k'
+SECRET_KEY = env.str("SECRET_KEY")  # nuevo
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = env.bool("DEBUG", default=False)  # nuevo
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])  # nuevo
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])  # nuevo
 
 
 # Application definition
@@ -40,6 +47,13 @@ INSTALLED_APPS = [
     # Paquetes de terceros
     "crispy_forms",  # nuevo
     "crispy_bootstrap5",  # nuevo
+    "allauth",  # nuevo
+    "allauth.account",  # nuevo
+    "allauth.socialaccount",  # nuevo
+    "allauth.socialaccount.providers.discord",  # nuevo
+    "allauth.socialaccount.providers.github",  # nuevo
+    "allauth.socialaccount.providers.gitlab",  # nuevo
+    "allauth.socialaccount.providers.google",  # nuevo
     # Apps locales
     "cuentas",
     "paginas",  # nuevo
@@ -53,6 +67,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "allauth.account.middleware.AccountMiddleware",  # nuevo
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -78,16 +93,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",  # nuevo
-        "NAME": "postgres",  # nuevo
-        "USER": "postgres",  # nuevo
-        "PASSWORD": "postgres",  # nuevo
-        "HOST": "db",  # nuevo
-        "PORT": 5432,  # nuevo
-    }
-}
+DATABASES = {"default": env.dj_db_url("DATABASE_URL")}  # nuevo
 
 
 # Password validation
@@ -138,6 +144,55 @@ AUTH_USER_MODEL = "cuentas.UsuarioPersonalizado"  # nuevo
 LOGIN_REDIRECT_URL = "inicio"  # nuevo
 LOGOUT_REDIRECT_URL = "inicio"  # nuevo
 
+# django-allauth
+AUTHENTICATION_BACKENDS = [  # nuevo
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+EMAIL_BACKEND = env.str(  # nuevo
+    "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = env.str("EMAIL_HOST", default="")  # nuevo
+EMAIL_PORT = env.int("EMAIL_PORT", default=465)  # nuevo
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=True)  # nuevo
+EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")  # nuevo
+EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")  # nuevo
+EMAIL_TIMEOUT = 10  # nuevo
+DEFAULT_FROM_EMAIL = env.str(  # nuevo
+    "DEFAULT_FROM_EMAIL", default="Librería <no-responder@localhost>"
+)
+SERVER_EMAIL = DEFAULT_FROM_EMAIL  # nuevo
+ACCOUNT_LOGIN_METHODS = {"email"}  # nuevo
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]  # nuevo
+ACCOUNT_SESSION_REMEMBER = True  # nuevo
+ACCOUNT_EMAIL_SUBJECT_PREFIX = "[Librería] "  # nuevo
+ACCOUNT_EMAIL_VERIFICATION = "mandatory"  # nuevo
+ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True  # nuevo
+ACCOUNT_EMAIL_NOTIFICATIONS = True  # nuevo
+
+
+
+def llaves_sociales(prefijo):
+    """Llaves de un proveedor leídas del entorno; lista vacía si no están."""
+    client_id = env.str(f"{prefijo}_CLIENT_ID", default="")
+    if not client_id:
+        return []
+    return [{"client_id": client_id, "secret": env.str(f"{prefijo}_SECRET")}]
+
+
+SOCIALACCOUNT_PROVIDERS = {
+    "discord": {"APPS": llaves_sociales("DISCORD")},
+    "github": {"APPS": llaves_sociales("GITHUB")},
+    "gitlab": {"APPS": llaves_sociales("GITLAB")},
+    "google": {
+        "APPS": llaves_sociales("GOOGLE"),
+        "AUTH_PARAMS": {"prompt": "select_account"},
+    },
+}
+
 # Formularios con Bootstrap
 CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"  # nuevo
 CRISPY_TEMPLATE_PACK = "bootstrap5"  # nuevo
+
+# Mensajes con las clases de alerta de Bootstrap
+MESSAGE_TAGS = {messages.ERROR: "danger"}  # nuevo

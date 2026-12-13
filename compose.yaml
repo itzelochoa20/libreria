@@ -6,15 +6,16 @@ services:
     volumes:
       - .:/code
     ports:
-      - 8000:8000
-    depends_on:  # nuevo
+      - ${PUERTO:-8000}:8000  # reto 4.2
+    env_file: .env  # nuevo
+    depends_on:
       - db
-  db:  # nuevo
+  db:
     image: postgres:18
     volumes:
       - postgres_data:/var/lib/postgresql
     environment:
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}  # nuevo
 
-volumes:  # nuevo
+volumes:
   postgres_data:
