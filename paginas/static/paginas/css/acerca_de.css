@@ -1,0 +1,8 @@
+/* paginas/static/paginas/css/acerca_de.css */
+/* Estilos solo para la página "Acerca de" */
+main img {
+  border: 3px solid #c2671f;
+  border-radius: 16px;
+  padding: 8px;
+  background: #ffffff;
+}

@@ -1,0 +1,13 @@
+<!-- templates/inicio.html -->
+{% extends "_base.html" %}
+
+{% block titulo %}Inicio{% endblock titulo %}
+
+{% block contenido %}
+  <h1>Página de inicio</h1>
+  {% if user.is_authenticated %}
+    <p>Hola, {{ user.email }}. Qué bueno verte de nuevo.</p>
+  {% else %}
+    <p>Te damos la bienvenida a la Librería.</p>
+  {% endif %}
+{% endblock contenido %}
