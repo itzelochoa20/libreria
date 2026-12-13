@@ -56,7 +56,8 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.google",  # nuevo
     # Apps locales
     "cuentas",
-    "paginas",  # nuevo
+    "libros",  # nuevo
+    "paginas",
 ]
 
 MIDDLEWARE = [
@@ -132,7 +133,9 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]  # nuevo
-STATIC_ROOT = BASE_DIR / "staticfiles"  # nuevo
+STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "media/"  # nuevo
+MEDIA_ROOT = BASE_DIR / "media"  # nuevo
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -141,7 +144,8 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_USER_MODEL = "cuentas.UsuarioPersonalizado"  # nuevo
 
-LOGIN_REDIRECT_URL = "inicio"  # nuevo
+LOGIN_URL = "account_login"  # nuevo
+LOGIN_REDIRECT_URL = "inicio"
 LOGOUT_REDIRECT_URL = "inicio"  # nuevo
 
 # django-allauth

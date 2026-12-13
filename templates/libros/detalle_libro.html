@@ -1,0 +1,68 @@
+<!-- templates/libros/detalle_libro.html -->
+{% extends "_base.html" %}
+{% load crispy_forms_tags static %}
+
+{% block titulo %}{{ libro.titulo }}{% endblock titulo %}
+
+{% block contenido %}
+  <div class="row g-4">
+    <div class="col-sm-4 col-md-3">
+      {% if libro.portada %}
+        <img src="{{ libro.portada.url }}" alt="Portada de {{ libro.titulo }}" class="img-fluid rounded shadow-sm">
+      {% else %}  {# reto 4.5: imagen genérica #}
+        <img src="{% static 'img/sin-portada.svg' %}" alt="" class="img-fluid rounded shadow-sm">
+      {% endif %}
+    </div>
+    <div class="col">
+      <h1>{{ libro.titulo }}</h1>
+      <p class="lead mb-1">{{ libro.autor }}</p>
+      <p class="fs-5">${{ libro.precio }}</p>
+      {% if libro.muestra %}  {# reto 4.5 #}
+        <p><a href="{{ libro.muestra.url }}" class="btn btn-sm btn-outline-secondary">Leer el primer capítulo (PDF)</a></p>
+      {% endif %}
+      {% if perms.libros.change_libro %}  {# reto 4.6 #}
+        <a href="{% url 'editar_libro' libro.pk %}" class="btn btn-sm btn-outline-primary">Editar</a>
+      {% endif %}
+      {% if perms.libros.delete_libro %}  {# reto 4.6 #}
+        <a href="{% url 'eliminar_libro' libro.pk %}" class="btn btn-sm btn-outline-danger">Eliminar libro</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <h2 class="h4 mt-5">Reseñas</h2>
+  {% with promedio=libro.calificacion_promedio %}
+    {% if promedio %}
+      <p>Calificación promedio: <strong>{{ promedio|floatformat:1 }}</strong> de 5
+         ({{ libro.resenas.count }} reseña{{ libro.resenas.count|pluralize }})</p>
+    {% endif %}
+  {% endwith %}
+
+  {% for resena in libro.resenas.all %}
+    <div class="card mb-3">
+      <div class="card-body">
+        <p class="mb-1 text-warning">{{ resena.get_calificacion_display }}</p>
+        <p class="mb-1">{{ resena.comentario }}</p>
+        <small class="text-body-secondary">{{ resena.autor.username }} · {{ resena.fecha|date:"d/m/Y" }}</small>
+        {% if resena.autor == user or perms.libros.moderar_resenas %}
+          <a href="{% url 'eliminar_resena' resena.pk %}" class="btn btn-sm btn-outline-danger float-end ms-2">Eliminar</a>
+        {% endif %}
+        {% if resena.autor == user %}  {# reto 4.4 #}
+          <a href="{% url 'editar_resena' resena.pk %}" class="btn btn-sm btn-outline-secondary float-end">Editar</a>
+        {% endif %}
+      </div>
+    </div>
+  {% empty %}
+    <p>Este libro todavía no tiene reseñas.</p>
+  {% endfor %}
+
+  {% if not user.is_authenticated %}
+    <p><a href="{% url 'account_login' %}?next={{ request.path }}">Inicia sesión</a> para escribir una reseña.</p>
+  {% elif not ya_reseno %}
+    <h3 class="h5 mt-4">Escribe tu reseña</h3>
+    <form method="post" action="{% url 'nueva_resena' libro.pk %}">
+      {% csrf_token %}
+      {{ form|crispy }}
+      <button type="submit" class="btn btn-primary">Publicar reseña</button>
+    </form>
+  {% endif %}
+{% endblock contenido %}
