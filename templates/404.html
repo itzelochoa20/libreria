@@ -1,0 +1,10 @@
+<!-- templates/404.html -->
+{% extends "_base.html" %}
+
+{% block titulo %}Página no encontrada{% endblock titulo %}
+
+{% block contenido %}
+  <h1 class="h3">No encontramos esa página</h1>
+  <p>Revisa la dirección o busca el libro en el catálogo.</p>
+  <a href="{% url 'lista_libros' %}" class="btn btn-outline-primary">Ver los libros</a>
+{% endblock contenido %}

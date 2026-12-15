@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import sys  # nuevo
 from pathlib import Path
 
 from django.contrib.messages import constants as messages
@@ -33,6 +34,15 @@ DEBUG = env.bool("DEBUG", default=False)  # nuevo
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1", "web"])  # cambia
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])  # nuevo
+
+# HTTPS detrás de Nginx: se activa desde el .env del servidor (tema 4.10)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # nuevo
+SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)  # nuevo
+SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)  # nuevo
+SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=False)  # nuevo
+CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=False)  # nuevo
+
+ADMIN_URL = env.str("ADMIN_URL", default="admin/")  # nuevo
 
 
 # Application definition
@@ -64,6 +74,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # nuevo
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -72,6 +83,13 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     "allauth.account.middleware.AccountMiddleware",  # nuevo
 ]
+
+TESTING = "test" in sys.argv  # nuevo
+
+if DEBUG and not TESTING:  # nuevo
+    INSTALLED_APPS += ["debug_toolbar"]  # nuevo
+    MIDDLEWARE.insert(0, "debug_toolbar.middleware.DebugToolbarMiddleware")  # nuevo
+    DEBUG_TOOLBAR_CONFIG = {"SHOW_TOOLBAR_CALLBACK": lambda request: True}  # nuevo
 
 ROOT_URLCONF = 'config.urls'
 
@@ -97,6 +115,10 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 DATABASES = {"default": env.dj_db_url("DATABASE_URL")}  # nuevo
+CACHES = {"default": env.dj_cache_url("CACHE_URL", default="locmem://")}  # nuevo
+
+if TESTING:  # nuevo
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}  # nuevo
 
 
 # Password validation
@@ -138,6 +160,13 @@ STATICFILES_DIRS = [BASE_DIR / "static"]  # nuevo
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"  # nuevo
 MEDIA_ROOT = BASE_DIR / "media"  # nuevo
+STORAGES = {  # nuevo
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},  # nuevo
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},  # nuevo
+}  # nuevo
+
+if TESTING:  # nuevo
+    STORAGES["staticfiles"]["BACKEND"] = "django.contrib.staticfiles.storage.StaticFilesStorage"  # nuevo
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -168,6 +197,8 @@ DEFAULT_FROM_EMAIL = env.str(  # nuevo
     "DEFAULT_FROM_EMAIL", default="Librería <no-responder@localhost>"
 )
 SERVER_EMAIL = DEFAULT_FROM_EMAIL  # nuevo
+EMAIL_SUBJECT_PREFIX = "[Librería] "  # nuevo
+ADMINS = [("Administración", correo) for correo in env.list("ADMINS", default=[])]  # nuevo
 ACCOUNT_LOGIN_METHODS = {"email"}  # nuevo
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]  # nuevo
 ACCOUNT_SESSION_REMEMBER = True  # nuevo
@@ -175,6 +206,7 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = "[Librería] "  # nuevo
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"  # nuevo
 ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True  # nuevo
 ACCOUNT_EMAIL_NOTIFICATIONS = True  # nuevo
+ALLAUTH_TRUSTED_PROXY_COUNT = env.int("ALLAUTH_TRUSTED_PROXY_COUNT", default=0)  # nuevo
 
 
 

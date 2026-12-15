@@ -10,6 +10,7 @@ services:
     env_file: .env  # nuevo
     depends_on:
       - db
+      - redis  # nuevo
   stripe:  # nuevo
     image: stripe/stripe-cli:v1.53.1
     # reto 4.7: también los pagos que llegan después (OXXO)
@@ -18,6 +19,8 @@ services:
       - STRIPE_API_KEY=${STRIPE_SECRET_KEY}
     depends_on:
       - web
+  redis:  # nuevo
+    image: redis:8
   db:
     image: postgres:18
     volumes:

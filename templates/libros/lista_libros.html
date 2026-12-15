@@ -1,5 +1,6 @@
 <!-- templates/libros/lista_libros.html -->
 {% extends "_base.html" %}
+{% load cache %}  <!-- nuevo -->
 
 {% block titulo %}Libros{% endblock titulo %}
 
@@ -10,11 +11,14 @@
       <a href="{% url 'nuevo_libro' %}" class="btn btn-primary">Agregar libro</a>
     {% endif %}
   </div>
-  <div class="list-group">
-    {% for libro in libros %}
-      {% include "libros/_libro.html" %}  <!-- cambia -->
-    {% empty %}
-      <p>Todavía no hay libros.</p>
-    {% endfor %}
-  </div>
+  {# reto 4.9: una hora; las vistas que cambian libros o reseñas borran el fragmento #}
+  {% cache 3600 lista_libros %}  <!-- nuevo -->
+    <div class="list-group">
+      {% for libro in libros %}
+        {% include "libros/_libro.html" %}
+      {% empty %}
+        <p>Todavía no hay libros.</p>
+      {% endfor %}
+    </div>
+  {% endcache %}  <!-- nuevo -->
 {% endblock contenido %}

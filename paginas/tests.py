@@ -1,5 +1,8 @@
 # paginas/tests.py
-from django.test import SimpleTestCase
+from unittest.mock import patch  # nuevo
+
+from django.core import mail  # nuevo
+from django.test import SimpleTestCase, TestCase, override_settings  # cambia
 from django.urls import resolve, reverse  # nuevo
 
 from .views import VistaAcercaDe, VistaInicio  # nuevo
@@ -62,3 +65,23 @@ class PruebasPaginaAcercaDe(SimpleTestCase):  # nuevo
 
     def test_pie_de_pagina_tiene_anio(self):  # reto
         self.assertContains(self.respuesta, '<span id="anio"></span>', html=True)
+
+
+@override_settings(ADMINS=[("Administración", "admin@ejemplo.mx")])  # nuevo
+class PruebasErrores(TestCase):
+    def test_pagina_404_propia(self):
+        respuesta = self.client.get("/no-existe/")
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertTemplateUsed(respuesta, "404.html")
+        self.assertContains(respuesta, "No encontramos esa página", status_code=404)
+
+    def test_error_500_muestra_pagina_y_avisa(self):
+        self.client.raise_request_exception = False
+        with patch.object(
+            VistaInicio, "get_context_data", side_effect=RuntimeError("falla de prueba")
+        ):
+            respuesta = self.client.get(reverse("inicio"))
+        self.assertContains(respuesta, "Algo salió mal", status_code=500)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("falla de prueba", mail.outbox[0].body)
+        self.assertTrue(mail.outbox[0].subject.startswith("[Librería] ERROR"))

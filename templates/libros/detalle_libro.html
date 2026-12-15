@@ -41,14 +41,12 @@
   </div>
 
   <h2 class="h4 mt-5">Reseñas</h2>
-  {% with promedio=libro.calificacion_promedio %}
-    {% if promedio %}
-      <p>Calificación promedio: <strong>{{ promedio|floatformat:1 }}</strong> de 5
-         ({{ libro.resenas.count }} reseña{{ libro.resenas.count|pluralize }})</p>
-    {% endif %}
-  {% endwith %}
+  {% if estadisticas.total %}  <!-- cambia -->
+    <p>Calificación promedio: <strong>{{ estadisticas.promedio|floatformat:1 }}</strong> de 5
+       ({{ estadisticas.total }} reseña{{ estadisticas.total|pluralize }})</p>  <!-- cambia -->
+  {% endif %}
 
-  {% for resena in libro.resenas.all %}
+  {% for resena in resenas %}  <!-- cambia -->
     <div class="card mb-3">
       <div class="card-body">
         <p class="mb-1 text-warning">{{ resena.get_calificacion_display }}</p>

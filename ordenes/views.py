@@ -3,6 +3,7 @@ import logging
 
 import stripe
 from django.conf import settings
+from django.contrib import messages  # reto 4.10
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.mail import send_mail
 from django.http import HttpResponse, HttpResponseBadRequest
@@ -36,6 +37,12 @@ class VistaComprarLibro(LoginRequiredMixin, View):
 
     def post(self, request, pk):
         libro = get_object_or_404(Libro, pk=pk)
+        # reto 4.10: la página esconde el botón, pero la vista también lo revisa
+        if libro.ordenes.filter(
+            comprador=request.user, estado=Orden.Estado.PAGADA
+        ).exists():
+            messages.info(request, f"Ya compraste «{libro.titulo}».")
+            return redirect("mis_ordenes")
         orden = Orden.objects.create(
             comprador=request.user, libro=libro, precio=libro.precio
         )

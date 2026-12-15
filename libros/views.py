@@ -13,7 +13,9 @@ from django.contrib.postgres.search import (  # reto 4.8
     SearchRank,
     SearchVector,
 )
-from django.db.models import Avg, F, Func, Q  # cambia
+from django.core.cache import cache  # reto 4.9
+from django.core.cache.utils import make_template_fragment_key  # reto 4.9
+from django.db.models import Avg, Count, F, Func, OuterRef, Q, Subquery  # cambia
 from django.shortcuts import get_object_or_404
 from django.urls import reverse_lazy
 from django.views.generic import (  # cambia
@@ -28,6 +30,35 @@ from ordenes.models import Orden  # reto 4.7
 
 from .forms import FormularioResena
 from .models import Libro, Resena
+
+
+def datos_de_resenas(libro):  # nuevo
+    return {
+        "resenas": libro.resenas.select_related("autor"),
+        "estadisticas": libro.resenas.aggregate(
+            promedio=Avg("calificacion"), total=Count("id")
+        ),
+    }
+
+
+def borrar_cache_lista():  # reto 4.9: la lista se actualiza sin esperar
+    cache.delete(make_template_fragment_key("lista_libros"))
+
+
+def con_promedio(libros):  # reto 4.9: las estrellas en la búsqueda
+    """Agrega el promedio de cada libro en la misma consulta.
+
+    Con una subconsulta y no con Avg("resenas__calificacion"): la búsqueda ya
+    filtra por las reseñas, y ese JOIN cambiaría el promedio.
+    """
+    promedio = (
+        Resena.objects.filter(libro=OuterRef("pk"))
+        .order_by()
+        .values("libro")
+        .annotate(promedio=Avg("calificacion"))
+        .values("promedio")
+    )
+    return libros.annotate(promedio=Subquery(promedio))
 
 
 class VistaListaLibros(ListView):
@@ -54,6 +85,7 @@ class VistaDetalleLibro(DetailView):
             and self.object.resenas.filter(autor=self.request.user).exists()
         )
         context["form"] = FormularioResena()
+        context.update(datos_de_resenas(self.object))  # nuevo
         context["ya_compro"] = (  # reto 4.7
             self.request.user.is_authenticated
             and self.object.ordenes.filter(
@@ -76,6 +108,7 @@ class VistaNuevaResena(LoginRequiredMixin, CreateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["libro"] = self.libro
+        context.update(datos_de_resenas(self.libro))  # nuevo
         return context
 
     def form_valid(self, form):
@@ -84,7 +117,9 @@ class VistaNuevaResena(LoginRequiredMixin, CreateView):
             return self.form_invalid(form)
         form.instance.libro = self.libro
         form.instance.autor = self.request.user
-        return super().form_valid(form)
+        respuesta = super().form_valid(form)
+        borrar_cache_lista()  # reto 4.9: el promedio cambió
+        return respuesta
 
 
 class VistaEditarResena(LoginRequiredMixin, UserPassesTestMixin, UpdateView):  # reto 4.4
@@ -96,6 +131,11 @@ class VistaEditarResena(LoginRequiredMixin, UserPassesTestMixin, UpdateView):  #
         # Solo el autor edita. El moderador puede eliminarla, pero no editarla (reto 4.6).
         return self.get_object().autor == self.request.user
 
+    def form_valid(self, form):  # reto 4.9: la calificación cambia el promedio
+        respuesta = super().form_valid(form)
+        borrar_cache_lista()
+        return respuesta
+
 
 class VistaNuevoLibro(PermissionRequiredMixin, CreateView):  # cambia
     model = Libro
@@ -103,12 +143,22 @@ class VistaNuevoLibro(PermissionRequiredMixin, CreateView):  # cambia
     template_name = "libros/nuevo_libro.html"
     permission_required = "libros.add_libro"  # nuevo
 
+    def form_valid(self, form):  # reto 4.9: el libro nuevo aparece sin esperar
+        respuesta = super().form_valid(form)
+        borrar_cache_lista()
+        return respuesta
+
 
 class VistaEditarLibro(PermissionRequiredMixin, UpdateView):  # reto 4.6
     model = Libro
     fields = ["titulo", "autor", "precio", "portada", "muestra"]
     template_name = "libros/editar_libro.html"
     permission_required = "libros.change_libro"
+
+    def form_valid(self, form):  # reto 4.9
+        respuesta = super().form_valid(form)
+        borrar_cache_lista()
+        return respuesta
 
 
 class VistaEliminarLibro(  # reto 4.6
@@ -119,6 +169,11 @@ class VistaEliminarLibro(  # reto 4.6
     permission_required = "libros.delete_libro"
     success_url = reverse_lazy("lista_libros")
     success_message = "Se eliminó el libro."
+
+    def form_valid(self, form):  # reto 4.9
+        respuesta = super().form_valid(form)
+        borrar_cache_lista()
+        return respuesta
 
 
 class VistaEliminarResena(  # nuevo
@@ -136,6 +191,11 @@ class VistaEliminarResena(  # nuevo
 
     def get_success_url(self):
         return self.object.libro.get_absolute_url()
+
+    def form_valid(self, form):  # reto 4.9
+        respuesta = super().form_valid(form)
+        borrar_cache_lista()
+        return respuesta
 
 
 def leer_precio(texto):  # reto 4.8
@@ -190,7 +250,7 @@ class VistaBusqueda(ListView):  # nuevo
             ).distinct()  # reto: un libro con varias reseñas saldría repetido
         if self.precio_maximo is not None:
             libros = libros.filter(precio__lte=self.precio_maximo)
-        return libros
+        return con_promedio(libros)  # reto 4.9
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
